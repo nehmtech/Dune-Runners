@@ -47,7 +47,7 @@ func _ready() -> void:
 	var settings := UI.button("Settings")
 	settings.pressed.connect(func() -> void: App.change_scene("res://scenes/settings.tscn"))
 	box.add_child(settings)
-	if not OS.has_feature("web"):
+	if not (OS.has_feature("web") or OS.has_feature("mobile")):
 		var quit := UI.button("Quit")
 		quit.pressed.connect(func() -> void: get_tree().quit())
 		box.add_child(quit)
@@ -60,7 +60,7 @@ func _ready() -> void:
 		)
 	)
 	daily.grab_focus()
-	print("DUNE_READY")
+	print("DUNE_READY engine_ms=%d" % Time.get_ticks_msec())
 	if App.smoke:
 		App.smoke_advance()
 

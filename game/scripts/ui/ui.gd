@@ -83,7 +83,7 @@ class Backdrop:
 		for i in steps:
 			var f := float(i) / steps
 			draw_rect(Rect2(0, sz.y * f, sz.x, sz.y / steps + 1.0), top.lerp(bot, f * f))
-		draw_circle(Vector2(sz.x * 0.78, sz.y * 0.3), 70.0, Color(pal["accent"], 0.9))
+		draw_circle(Vector2(sz.x * 0.86, sz.y * 0.42), minf(70.0, sz.y * 0.1), Color(pal["accent"], 0.9))
 		var layers := [
 			[0.62, "canyon_dark", 0.0], [0.74, "silhouette", 2.0], [0.88, "silhouette", 5.0]
 		]

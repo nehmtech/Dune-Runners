@@ -21,7 +21,7 @@ var _picker_buttons: Array[Button] = []
 func setup(v: Node2D) -> void:
 	view = v
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_btn = UI.button("II", Vector2(72, 72))
 	_pause_btn.focus_mode = Control.FOCUS_NONE

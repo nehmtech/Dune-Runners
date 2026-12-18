@@ -1,6 +1,5 @@
 build/
 .godot/
-*.import
 __pycache__/
 *.keystore
 .env

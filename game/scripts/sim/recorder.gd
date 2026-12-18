@@ -36,5 +36,6 @@ static func hash_run(seed_value: int, mod_id: String, map_id: int, ev: PackedInt
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
 	ctx.update(("%d|%s|%d|" % [seed_value, mod_id, map_id]).to_utf8_buffer())
-	ctx.update(ev.to_byte_array())
+	if not ev.is_empty():
+		ctx.update(ev.to_byte_array())
 	return ctx.finish().hex_encode()

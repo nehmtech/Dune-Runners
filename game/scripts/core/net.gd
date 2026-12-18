@@ -15,7 +15,9 @@ var token := ""
 var queue: Array = []
 var daily_cache := {}
 var online := false
+var last_code := 0
 var _flushing := false
+var _retry_scheduled := false
 
 
 func _ready() -> void:
@@ -24,6 +26,8 @@ func _ready() -> void:
 	var d: Dictionary = _read(DEVICE_PATH, {})
 	device_id = str(d.get("device_id", ""))
 	token = str(d.get("token", ""))
+	if not queue.is_empty():
+		flush.call_deferred()
 
 
 func _read(path: String, fallback: Variant) -> Variant:
@@ -41,7 +45,7 @@ func _write(path: String, data: Variant) -> void:
 
 func _req(method: int, path: String, body: Variant = null, auth := false) -> Dictionary:
 	var r := HTTPRequest.new()
-	r.timeout = 8.0
+	r.timeout = 5.0
 	add_child(r)
 	var headers := PackedStringArray(["Content-Type: application/json"])
 	if auth and token != "":
@@ -55,6 +59,7 @@ func _req(method: int, path: String, body: Variant = null, auth := false) -> Dic
 		return {"ok": false, "code": 0, "data": null}
 	var res: Array = await r.request_completed
 	r.queue_free()
+	last_code = int(res[1])
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
 		online = false
 		return {"ok": false, "code": 0, "data": null}
@@ -113,6 +118,8 @@ func get_around(date: String, span := 3) -> Dictionary:
 ## UI entry point: results arrive via signals so a screen freed mid-request never resumes.
 func load_daily_screen() -> void:
 	flush()
+	if daily_cache.get("date", "") == Time.get_date_string_from_system(true):
+		daily_loaded.emit(daily_cache)  # instant: cached copy of today's challenge (works offline)
 	var info := await get_daily()
 	daily_loaded.emit(info)
 	if not info.is_empty() and online:
@@ -188,3 +195,11 @@ func flush() -> void:
 			else:
 				break
 	_flushing = false
+	if not queue.is_empty() and not _retry_scheduled:
+		_retry_scheduled = true
+		get_tree().create_timer(30.0).timeout.connect(_retry_flush)
+
+
+func _retry_flush() -> void:
+	_retry_scheduled = false
+	flush()

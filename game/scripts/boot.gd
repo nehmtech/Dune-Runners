@@ -6,14 +6,18 @@ var _frac := 0.0
 
 func _ready() -> void:
 	theme = UI.make_theme()
-	add_child(UI.Backdrop.new())
+	var bd := UI.Backdrop.new()
+	bd.z_index = -1
+	add_child(bd)
 	Sfx.progress.connect(
 		func(f: float) -> void:
 			_frac = f
 			queue_redraw()
 	)
 	await get_tree().process_frame
+	var t0 := Time.get_ticks_msec()
 	await Sfx.build()
+	print("SFX_BUILD_MS ", Time.get_ticks_msec() - t0)
 	_frac = 1.0
 	queue_redraw()
 	await get_tree().process_frame

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+	<meta name="theme-color" content="#1d1b3a">
+	<title>$GODOT_PROJECT_NAME</title>
+	<style>
+		html, body { margin: 0; height: 100%; background: #1d1b3a; overflow: hidden; touch-action: none;
+			font-family: system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+		#canvas { display: block; width: 100%; height: 100%; outline: none; }
+		#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+			justify-content: center; background: linear-gradient(#1d1b3a, #5a3a3e 70%, #2b1d14); color: #fff1d0; }
+		#loading h1 { font-size: clamp(32px, 8vw, 72px); margin: 0 0 24px; letter-spacing: 2px; }
+		#bar { width: min(70vw, 420px); height: 14px; background: #2b1d14; border-radius: 7px; overflow: hidden; }
+		#fill { width: 0%; height: 100%; background: #e0a458; transition: width .15s; }
+		#msg { margin-top: 14px; font-size: 18px; opacity: .85; }
+		#err { color: #ffb4a2; max-width: 80vw; text-align: center; margin-top: 12px; }
+	</style>
+	$GODOT_HEAD_INCLUDE
+</head>
+<body>
+	<canvas id="canvas">HTML5 canvas appears to be unsupported in the current browser.</canvas>
+	<div id="loading"><h1>DUNE RUNNERS</h1><div id="bar"><div id="fill"></div></div><div id="msg">Loading...</div><div id="err"></div></div>
+	<script src="$GODOT_URL"></script>
+	<script>
+		// API base: ?api=https://host overrides; deploy tooling replaces the placeholder below.
+		window.DUNE_API_BASE = new URLSearchParams(location.search).get('api') || '__DUNE_API_BASE__';
+		if (window.DUNE_API_BASE.indexOf('__DUNE') === 0) window.DUNE_API_BASE = '';
+		const GODOT_CONFIG = $GODOT_CONFIG;
+		const engine = new Engine(GODOT_CONFIG);
+		const fill = document.getElementById('fill'), msg = document.getElementById('msg'), err = document.getElementById('err');
+		const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+		if (missing.length) {
+			msg.textContent = 'Your browser cannot run this game.';
+			err.textContent = missing.join(' ');
+		} else {
+			engine.startGame({
+				onProgress: (cur, total) => {
+					if (total > 0) { fill.style.width = (100 * cur / total).toFixed(0) + '%'; msg.textContent = 'Downloading ' + (cur / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB'; }
+					else { msg.textContent = 'Downloading ' + (cur / 1048576).toFixed(1) + ' MB'; }
+				},
+			}).then(() => {
+				document.getElementById('loading').style.display = 'none';
+			}).catch((e) => { msg.textContent = 'Failed to start.'; err.textContent = String(e); });
+		}
+	</script>
+</body>
+</html>

@@ -7,10 +7,6 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var ticks := 300
 	var reps := 5
-	var prof := false
-	for a in args:
-		if a == "prof":
-			prof = true
 	var sizes: Array[int] = [250, 500, 1000]
 	if args.size() > 0 and args[0].is_valid_int():
 		sizes = [int(args[0])]
@@ -25,7 +21,6 @@ func _init() -> void:
 	print("N,mode,mean_ms,p95_ms,max_ms,ticks")
 	for n in sizes:
 		for cfg in cfgs:
-			var grid: bool = cfg[1]
 			var runs: Array[float] = []
 			var p95s: Array[float] = []
 			var maxes: Array[float] = []
@@ -48,46 +43,6 @@ func _init() -> void:
 						maxes[maxes.size() / 2],
 						ticks,
 						runs[0]
-					]
-				)
-			)
-		continue
-		for _unused in 1:
-			var s := Sim.new()
-			s.cell = cfg[2]
-			s.stagger = cfg[3]
-			s.setup(1, "none", 0)
-			s.use_grid = grid
-			s.god = true
-			s.profile = prof
-			s.stress_fill(n)
-			var times := PackedFloat64Array()
-			for t in ticks:
-				var t0 := Time.get_ticks_usec()
-				s.step(60, 40, false)
-				times.append((Time.get_ticks_usec() - t0) / 1000.0)
-				s.events.clear()
-			var sorted := times.duplicate()
-			sorted.sort()
-			var mean := 0.0
-			for v in times:
-				mean += v
-			mean /= times.size()
-			if prof:
-				var parts := []
-				for k in s.prof:
-					parts.append("%s=%.2f" % [k, s.prof[k] / ticks])
-				print("  phases(ms/tick): " + ", ".join(parts))
-			print(
-				(
-					"%d,%s,%.3f,%.3f,%.3f,%d"
-					% [
-						n,
-						cfg[0],
-						mean,
-						sorted[int(sorted.size() * 0.95)],
-						sorted[sorted.size() - 1],
-						ticks
 					]
 				)
 			)

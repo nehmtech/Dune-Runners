@@ -32,6 +32,7 @@ var _smoke_steps := ["res://scenes/settings.tscn", "res://scenes/daily.tscn"]
 var api_base := DEFAULT_API
 var _fade: ColorRect
 var stress := 0
+var api_override := ""
 var demo_levelup := false
 var demo_die := false
 var perf_secs := 0.0
@@ -54,6 +55,8 @@ func _ready() -> void:
 			_shot_path = a.substr(7)
 		elif a.begins_with("--shot-after="):
 			_shot_after = float(a.substr(13))
+		elif a.begins_with("--api="):
+			api_override = a.substr(6)
 		elif a == "--levelup":
 			demo_levelup = true
 		elif a == "--die":
@@ -69,6 +72,8 @@ func _ready() -> void:
 	if smoke:
 		profile["tutorial_done"] = false
 	api_base = str(ProjectSettings.get_setting("dune/api_base", DEFAULT_API))
+	if api_override != "":
+		api_base = api_override
 	if OS.has_feature("web"):
 		var js: Variant = JavaScriptBridge.eval("window.DUNE_API_BASE || ''")
 		if typeof(js) == TYPE_STRING and js != "":

@@ -665,6 +665,9 @@ func _smoke() -> void:
 			% [sim.tick, sim.kills, sim.level, int(sim.hp), sim.ecount]
 		)
 	)
+	Sfx.shutdown()
+	for i in 5:
+		await get_tree().process_frame
 	get_tree().quit(0)
 
 

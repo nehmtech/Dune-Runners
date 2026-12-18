@@ -66,6 +66,8 @@ func _load() -> void:
 
 func _on_daily(info: Dictionary) -> void:
 	_info = info
+	for ch in _board.get_children():
+		ch.queue_free()
 	if _info.is_empty():
 		_details.text = "Offline: no daily challenge available.\nYou can still play Free Run."
 		_status.text = "Scores from daily runs are queued and uploaded when you're back online."
