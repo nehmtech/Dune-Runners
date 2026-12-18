@@ -1,6 +1,7 @@
 extends SceneTree
 ## Headless runner: godot --headless --path game -s tests/run_tests.gd
 
+
 func _init() -> void:
 	var total_checks := 0
 	var failed := 0

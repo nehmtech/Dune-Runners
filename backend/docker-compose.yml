@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: dune
+      POSTGRES_USER: dune
+      POSTGRES_PASSWORD: dune
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dune"]
+      interval: 5s
+      retries: 10
+  api:
+    build: .
+    environment:
+      DJANGO_SECRET_KEY: change-me-in-production
+      DJANGO_ALLOWED_HOSTS: "*"
+      DATABASE_URL: postgres://dune:dune@db:5432/dune
+    ports: ["8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+volumes:
+  pgdata:

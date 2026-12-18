@@ -59,7 +59,10 @@ func test_offers_are_distinct_three() -> void:
 	s.setup(5, "none", 0)
 	s._gain_xp(1000.0)
 	check_eq(s.offers.size(), 3, "three offers")
-	check(s.offers[0] != s.offers[1] and s.offers[1] != s.offers[2] and s.offers[0] != s.offers[2], "distinct")
+	check(
+		s.offers[0] != s.offers[1] and s.offers[1] != s.offers[2] and s.offers[0] != s.offers[2],
+		"distinct"
+	)
 	var lv := s.level
 	s.choose(0)
 	check(s.pending_levels == lv - 2 or s.pending_levels >= 0, "choose consumes one pending level")
@@ -89,7 +92,10 @@ func test_replay_detects_tampering() -> void:
 			break
 	var r := Replay.run(55, "none", 0, ev)
 	check(r.state_hash() != s.state_hash(), "tampered inputs change the outcome")
-	check(Recorder.hash_run(55, "none", 0, ev) != Recorder.hash_run(55, "none", 0, rec.events), "hash changes with inputs")
+	check(
+		Recorder.hash_run(55, "none", 0, ev) != Recorder.hash_run(55, "none", 0, rec.events),
+		"hash changes with inputs"
+	)
 
 
 func test_grid_and_naive_agree_on_kills_order_of_magnitude() -> void:

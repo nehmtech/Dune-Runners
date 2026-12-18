@@ -6,7 +6,6 @@ extends RefCounted
 const DT := 1.0 / 60.0
 const BOSS_TICK := 18000  # 5:00
 const MAX_TICK := 18000 + 5400
-const CELL := 64.0
 const MAX_ENEMIES := 1200
 const MAX_PROJ := 600
 const MAX_GEMS := 1200
@@ -28,6 +27,11 @@ var map_id := 0
 var arena_r := 1800.0
 var use_grid := true
 var god := false
+## Optimization knobs (see docs/optimization-log.md). Defaults are the shipped values.
+var cell := 48.0
+var stagger := true
+var profile := false
+var prof := {}
 var tick := 0
 var finished := false
 var won := false
@@ -90,6 +94,7 @@ var epx := PackedFloat32Array()
 var epy := PackedFloat32Array()
 var ehp := PackedFloat32Array()
 var etype := PackedInt32Array()
+var erad := PackedFloat32Array()
 var eid := PackedInt32Array()
 var ekx := PackedFloat32Array()
 var eky := PackedFloat32Array()
@@ -119,6 +124,7 @@ var gv := PackedInt32Array()
 
 # --- spatial grid
 var gw := 1
+var gridoff := 0.0
 var cell_head := PackedInt32Array()
 var next_e := PackedInt32Array()
 
@@ -157,6 +163,7 @@ func setup(p_seed: int, p_mod: String = "none", p_map: int = 0) -> void:
 	eblade.resize(MAX_ENEMIES)
 	eflash.resize(MAX_ENEMIES)
 	etype.resize(MAX_ENEMIES)
+	erad.resize(MAX_ENEMIES)
 	eid.resize(MAX_ENEMIES)
 	edead.resize(MAX_ENEMIES)
 	next_e.resize(MAX_ENEMIES)
@@ -172,7 +179,8 @@ func setup(p_seed: int, p_mod: String = "none", p_map: int = 0) -> void:
 	gx.resize(MAX_GEMS)
 	gy.resize(MAX_GEMS)
 	gv.resize(MAX_GEMS)
-	gw = int(2.0 * (arena_r + 200.0) / CELL) + 2
+	gw = int(2.0 * (arena_r + 200.0) / cell) + 2
+	gridoff = arena_r + 200.0
 	cell_head.resize(gw * gw)
 	cell_head.fill(-1)
 	xp_need = _xp_need(1)
@@ -195,16 +203,44 @@ func step(mx: int, my: int, dash: bool) -> void:
 	if finished or pending_levels > 0:
 		return
 	tick += 1
-	_update_player(mx, my, dash)
-	_director()
-	_build_grid()
-	_update_enemies()
-	_update_weapons()
-	_update_projectiles()
-	_compact_enemies()
-	_update_gems()
+	if profile:
+		_step_profiled(mx, my, dash)
+	else:
+		_update_player(mx, my, dash)
+		_director()
+		_build_grid()
+		_update_enemies()
+		_update_weapons()
+		_update_projectiles()
+		_compact_enemies()
+		_update_gems()
 	if tick >= MAX_TICK and not finished:
 		finished = true
+
+
+func _step_profiled(mx: int, my: int, dash: bool) -> void:
+	var t := Time.get_ticks_usec()
+	_update_player(mx, my, dash)
+	t = _lap("player", t)
+	_director()
+	t = _lap("director", t)
+	_build_grid()
+	t = _lap("grid", t)
+	_update_enemies()
+	t = _lap("enemies", t)
+	_update_weapons()
+	t = _lap("weapons", t)
+	_update_projectiles()
+	t = _lap("projectiles", t)
+	_compact_enemies()
+	_update_gems()
+	_lap("compact+gems", t)
+
+
+func _lap(name: String, t0: int) -> int:
+	var now := Time.get_ticks_usec()
+	prof[name] = float(prof.get(name, 0.0)) + (now - t0) / 1000.0
+	return now
 
 
 func _update_player(mx: int, my: int, dash: bool) -> void:
@@ -290,6 +326,7 @@ func _add_enemy(type: int, x: float, y: float) -> int:
 	epy[i] = y
 	ehp[i] = d_hp[type] * m_ehp * (1.0 + tick * DT / 120.0) if type != Defs.E_BOSS else d_hp[type]
 	etype[i] = type
+	erad[i] = d_rad[type]
 	eid[i] = next_eid
 	next_eid += 1
 	ekx[i] = 0.0
@@ -314,8 +351,8 @@ func stress_fill(n: int) -> void:
 
 
 func _cell_of(x: float, y: float) -> int:
-	var cx := clampi(int((x + arena_r + 200.0) / CELL), 0, gw - 1)
-	var cy := clampi(int((y + arena_r + 200.0) / CELL), 0, gw - 1)
+	var cx := clampi(int((x + arena_r + 200.0) / cell), 0, gw - 1)
+	var cy := clampi(int((y + arena_r + 200.0) / cell), 0, gw - 1)
 	return cy * gw + cx
 
 
@@ -380,23 +417,38 @@ func _update_enemies() -> void:
 		eky[i] *= 0.88
 		eflash[i] = maxf(0.0, eflash[i] - DT)
 		eblade[i] = maxf(0.0, eblade[i] - DT)
-		# separation
+		# separation (staggered: each enemy resolves overlaps every other tick, at double strength)
 		var ri := d_rad[type]
-		if use_grid:
-			var cx := clampi(int((x + arena_r + 200.0) / CELL), 0, gw - 1)
-			var cy := clampi(int((y + arena_r + 200.0) / CELL), 0, gw - 1)
-			for gyy in range(maxi(cy - 1, 0), mini(cy + 2, gw)):
-				for gxx in range(maxi(cx - 1, 0), mini(cx + 2, gw)):
-					var j := cell_head[gyy * gw + gxx]
+		var sep_k := 0.25
+		if stagger:
+			sep_k = 0.5
+		if stagger and (i + tick) % 2 == 1:
+			pass
+		elif use_grid:
+			var cx := int((x + gridoff) / cell)
+			var cy := int((y + gridoff) / cell)
+			if cx < 1:
+				cx = 1
+			elif cx > gw - 2:
+				cx = gw - 2
+			if cy < 1:
+				cy = 1
+			elif cy > gw - 2:
+				cy = gw - 2
+			var base := (cy - 1) * gw + cx - 1
+			for row in 3:
+				var rb := base + row * gw
+				for col in 3:
+					var j := cell_head[rb + col]
 					while j != -1:
 						if j != i:
 							var ddx := x - epx[j]
 							var ddy := y - epy[j]
-							var rs := ri + d_rad[etype[j]]
+							var rs := ri + erad[j]
 							var dd2 := ddx * ddx + ddy * ddy
 							if dd2 < rs * rs and dd2 > 0.0001:
 								var dd := sqrt(dd2)
-								var push := (rs - dd) * 0.25 / dd
+								var push := (rs - dd) * sep_k / dd
 								x += ddx * push
 								y += ddy * push
 						j = next_e[j]
@@ -405,11 +457,11 @@ func _update_enemies() -> void:
 				if j != i and edead[j] == 0:
 					var ddx2 := x - epx[j]
 					var ddy2 := y - epy[j]
-					var rs2 := ri + d_rad[etype[j]]
+					var rs2 := ri + erad[j]
 					var dd22 := ddx2 * ddx2 + ddy2 * ddy2
 					if dd22 < rs2 * rs2 and dd22 > 0.0001:
 						var dd2r := sqrt(dd22)
-						var push2 := (rs2 - dd2r) * 0.25 / dd2r
+						var push2 := (rs2 - dd2r) * sep_k / dd2r
 						x += ddx2 * push2
 						y += ddy2 * push2
 		epx[i] = x
@@ -431,7 +483,9 @@ func _hurt_player(amount: float) -> void:
 		_emit(Ev.DEAD, pos.x, pos.y)
 
 
-func _add_proj(kind: int, x: float, y: float, vx: float, vy: float, dmg: float, pierce: int, life: float) -> void:
+func _add_proj(
+	kind: int, x: float, y: float, vx: float, vy: float, dmg: float, pierce: int, life: float
+) -> void:
 	if pcount >= MAX_PROJ:
 		return
 	var i := pcount
@@ -556,8 +610,8 @@ func _update_weapons() -> void:
 
 func _blade_hit(bx: float, by: float, dirx: float, diry: float, dmg: float) -> void:
 	if use_grid:
-		var cx := clampi(int((bx + arena_r + 200.0) / CELL), 0, gw - 1)
-		var cy := clampi(int((by + arena_r + 200.0) / CELL), 0, gw - 1)
+		var cx := clampi(int((bx + arena_r + 200.0) / cell), 0, gw - 1)
+		var cy := clampi(int((by + arena_r + 200.0) / cell), 0, gw - 1)
 		for gyy in range(maxi(cy - 1, 0), mini(cy + 2, gw)):
 			for gxx in range(maxi(cx - 1, 0), mini(cx + 2, gw)):
 				var j := cell_head[gyy * gw + gxx]
@@ -629,8 +683,8 @@ func _proj_vs_enemies(pi: int, x: float, y: float, pr: float) -> bool:
 	var diry := pvy[pi] / vl
 	var knock := 90.0
 	if use_grid:
-		var cx := clampi(int((x + arena_r + 200.0) / CELL), 0, gw - 1)
-		var cy := clampi(int((y + arena_r + 200.0) / CELL), 0, gw - 1)
+		var cx := clampi(int((x + arena_r + 200.0) / cell), 0, gw - 1)
+		var cy := clampi(int((y + arena_r + 200.0) / cell), 0, gw - 1)
 		for gyy in range(maxi(cy - 1, 0), mini(cy + 2, gw)):
 			for gxx in range(maxi(cx - 1, 0), mini(cx + 2, gw)):
 				var j := cell_head[gyy * gw + gxx]
@@ -683,6 +737,7 @@ func _compact_enemies() -> void:
 				epy[w] = epy[i]
 				ehp[w] = ehp[i]
 				etype[w] = etype[i]
+				erad[w] = erad[i]
 				eid[w] = eid[i]
 				ekx[w] = ekx[i]
 				eky[w] = eky[i]
@@ -818,8 +873,24 @@ func score() -> int:
 
 
 func state_hash() -> String:
-	var a := PackedFloat64Array([tick, pos.x, pos.y, hp, kills, level, ecount, xp, gcount, pcount,
-		rng_spawn.state, rng_up.state, dmg_mult, next_eid])
+	var a := PackedFloat64Array(
+		[
+			tick,
+			pos.x,
+			pos.y,
+			hp,
+			kills,
+			level,
+			ecount,
+			xp,
+			gcount,
+			pcount,
+			rng_spawn.state,
+			rng_up.state,
+			dmg_mult,
+			next_eid
+		]
+	)
 	var sx := 0.0
 	for i in ecount:
 		sx += epx[i] * 3.0 + epy[i] * 7.0 + ehp[i]

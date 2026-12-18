@@ -3,7 +3,13 @@ extends RefCounted
 ## Re-simulates a recorded run headlessly and returns the finished Sim.
 
 
-static func run(seed_value: int, mod_id: String, map_id: int, ev: PackedInt32Array, max_ticks: int = Sim.MAX_TICK + 10) -> Sim:
+static func run(
+	seed_value: int,
+	mod_id: String,
+	map_id: int,
+	ev: PackedInt32Array,
+	max_ticks: int = Sim.MAX_TICK + 10
+) -> Sim:
 	var s := Sim.new()
 	s.setup(seed_value, mod_id, map_id)
 	var i := 0
