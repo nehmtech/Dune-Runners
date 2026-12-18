@@ -1,0 +1,7 @@
+build/
+.godot/
+*.import
+__pycache__/
+*.keystore
+.env
+db.sqlite3

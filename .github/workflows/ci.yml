@@ -1,0 +1,37 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  GODOT_VERSION: "4.8"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install gdtoolkit
+      - run: gdlint game/scripts
+      - run: gdformat --check game/scripts
+
+  export-web:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install export templates
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/ 2>/dev/null || true
+      - run: mkdir -p build/web
+      - run: godot --headless --path game --import || true
+      - run: godot --headless --path game --export-release Web
+      - uses: actions/upload-artifact@v4
+        with: { name: web-build, path: build/web }
+
+  # Backend job is added in milestone 7; Android/iOS exports in milestone 9.
