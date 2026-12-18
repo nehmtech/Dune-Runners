@@ -69,6 +69,7 @@ The load times are an emulated profile in desktop Edge, **not** real mobile brow
 - **iOS**: preset and disabled CI job only (`docs/ios.md`).
 
 ## Known limitations
+- **CI has never run.** The GitHub Actions jobs are written but GitHub refuses to start them: *"The job was not started because your account is locked due to a billing issue."* Fix the billing/spending-limit issue on the GitHub account, then re-run the workflow; expect to debug the Linux-only steps (Godot install, Android SDK, Postgres) since only the local Windows equivalents were run. Lint, unit/smoke tests, Web/Android export and the backend tests were all run locally.
 - **Not tested on a physical phone**, nor on real mobile browsers or iOS. The Android result is from an emulator with software rendering, so no phone FPS is claimed.
 - 60 fps with 500+ enemies is **not** achieved on the test iGPU (about 22-39 fps at 500; ~80-100 fps at 250). Typical runs peak near 400 enemies.
 - Server **cannot verify** runs by re-simulation; a modified client can submit a plausible fake score (see `docs/backend.md`). The integrity key ships in the game.
@@ -76,7 +77,7 @@ The load times are an emulated profile in desktop Edge, **not** real mobile brow
 - Game balance is only checked with a bot; no human playtesting. Upgrade/enemy tuning is first-pass.
 - Sim updates at a fixed 60 Hz without render interpolation (looks slightly steppy on 120 Hz screens).
 - Web audio starts after the first user input (browser policy).
-- Backend tests ran on SQLite locally; PostgreSQL is exercised only in CI. Docker image build was **not run locally** (Docker daemon was not running).
+- Backend tests ran on SQLite locally; PostgreSQL has not been exercised (CI blocked). Docker image build was **not run locally** (Docker daemon was not running).
 - No GIFs/video yet (`docs/media-plan.md`); store listing text and privacy policy are drafts (`docs/store-listing.md`, `docs/privacy-policy.md`) and need your contact details.
 - No Google Play / App Store accounts or submissions.
 
