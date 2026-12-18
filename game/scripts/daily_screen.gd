@@ -6,6 +6,7 @@ var _status: Label
 var _play: Button
 var _details: Label
 var _board: VBoxContainer
+var _watch: Button
 
 
 func _ready() -> void:
@@ -35,6 +36,15 @@ func _ready() -> void:
 	_play.disabled = true
 	_play.pressed.connect(_start)
 	left.add_child(_play)
+	_watch = UI.button("Watch #1 replay")
+	_watch.disabled = true
+	_watch.pressed.connect(
+		func() -> void:
+			_watch.text = "Loading replay..."
+			Net.load_replay(str(_info["date"]), 1)
+	)
+	left.add_child(_watch)
+	Net.replay_loaded.connect(_on_replay)
 	var refresh := UI.button("Refresh")
 	refresh.pressed.connect(_load)
 	left.add_child(refresh)
@@ -77,15 +87,26 @@ func _on_daily(info: Dictionary) -> void:
 	var map_name: String = Defs.MAPS[clampi(int(_info["map"]), 0, Defs.MAPS.size() - 1)]["name"]
 	var best := int(App.profile["best_daily"].get(str(_info["date"]), 0))
 	_details.text = (
-		"%s\nModifier: %s\n%s\nMap: %s\nYour best today: %d"
-		% [_info["date"], m["name"], m["desc"], map_name, best]
+		"%s\nModifier: %s\n%s\nMap: %s\nYour best today: %d\nDaily streak: %d"
+		% [_info["date"], m["name"], m["desc"], map_name, best, int(App.profile["streak"])]
 	)
 	_status.text = (
 		"Everyone plays the same seed today." + ("" if Net.online else "  (cached - offline)")
 	)
 	_play.disabled = false
+	_watch.disabled = not Net.online
 	if not Net.online:
 		_board.add_child(UI.label("Leaderboard unavailable offline", 22, Color.WHITE))
+
+
+func _on_replay(data: Dictionary) -> void:
+	_watch.text = "Watch #1 replay"
+	if data.is_empty() or str(data.get("replay", "")) == "":
+		_watch.text = "No replay available"
+		return
+	App.start_replay(
+		int(data["seed"]), str(data["modifier"]), int(data["map"]), str(data["replay"])
+	)
 
 
 func _render(top: Array, around: Dictionary) -> void:

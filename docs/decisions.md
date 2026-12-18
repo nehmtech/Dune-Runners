@@ -17,3 +17,6 @@
 | 13 | Android exported as signed APK (no Gradle); AAB for Play Store needs Gradle build template | APK is enough for sideload/testing; see README "Known limitations" |
 | 14 | Daily scores only on the leaderboard; free runs are local | Keeps the board fair (same seed for everyone) |
 | 15 | Anonymous handle `Runner-xxxx` derived from random ID | Privacy: no names or emails ever collected |
+| 16 | Replays uploaded with scores, verified structurally (hash binding), served via `GET /replay/` | Transparent leaderboard and a feature players like; no re-simulation claimed (see #12) |
+| 17 | Replay transport = gzip + base64 of the int32 event stream | A 5-minute run is a few KB; works in JSON; the same bytes are what the replay hash covers |
+| 18 | PWA export enabled for the web build | Installable/offline-capable shell on mobile browsers at no cost |

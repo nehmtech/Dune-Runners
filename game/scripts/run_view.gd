@@ -24,6 +24,12 @@ var moved_total := 0.0
 var tut_stage := 0
 var tut_dashed := false
 var _last_pos := Vector2.ZERO
+var replay_mode := false
+var replay_ev := PackedInt32Array()
+var rp_i := 0
+var rp_mx := 0
+var rp_my := 0
+var rp_dash := false
 var sim_us := 0
 var sim_steps := 0
 var _frames := PackedFloat64Array()
@@ -80,6 +86,9 @@ func _ready() -> void:
 	sim = Sim.new()
 	sim.setup(int(rp["seed"]), str(rp["mod"]), int(rp["map"]))
 	rec = Recorder.new()
+	if str(rp.get("mode", "")) == "replay":
+		replay_mode = true
+		replay_ev = Recorder.decode(str(rp.get("replay", "")))
 	if App.bot_mode:
 		var b := BotInput.new()
 		b.sim = sim
@@ -132,7 +141,9 @@ func _ready() -> void:
 	if App.perf_secs > 0.0:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		sim.profile = true
-	tut_stage = 0 if not App.profile["tutorial_done"] else 99
+	tut_stage = 0 if (not App.profile["tutorial_done"] and not replay_mode) else 99
+	if replay_mode:
+		hud.banner("REPLAY")
 	if App.smoke:
 		_smoke()
 
@@ -295,9 +306,14 @@ func _process(delta: float) -> void:
 		while acc >= Sim.DT and steps < 4:
 			var q := InputSource.quantize(input.get_move())
 			var dash := input.consume_dash()
+			if replay_mode:
+				_replay_events()
+				q = Vector2i(rp_mx, rp_my)
+				dash = rp_dash
 			if dash:
 				tut_dashed = true
-			rec.record_input(sim.tick, q.x, q.y, dash)
+			if not replay_mode:
+				rec.record_input(sim.tick, q.x, q.y, dash)
 			var t0 := Time.get_ticks_usec()
 			if App.stress > 0 and sim.ecount < App.stress - 20:
 				sim.stress_fill(20)
@@ -314,7 +330,11 @@ func _process(delta: float) -> void:
 	_update_fx(delta)
 	_update_squash(delta)
 	_tutorial()
-	if sim.pending_levels > 0 and not hud.picker_open:
+	if replay_mode and sim.pending_levels > 0:
+		_replay_events()
+		if sim.pending_levels > 0:
+			sim.finished = true  # recording ended while waiting for a choice
+	elif sim.pending_levels > 0 and not hud.picker_open:
 		hud.open_picker(sim)
 	if sim.finished and not finished_shown:
 		_finish()
@@ -389,8 +409,10 @@ func _consume_events() -> void:
 					shake = maxf(shake, 5.0)
 				elif t == Defs.E_BOSS:
 					hitstop = 12
+					App.vibrate(120)
 					shake = 24.0
 			Sim.Ev.HURT:
+				App.vibrate(40)
 				hitstop = maxi(hitstop, 4)
 				shake = maxf(shake, 12.0)
 				_burst(x, y, pal["hp"], 14, 200.0)
@@ -426,8 +448,30 @@ func _consume_events() -> void:
 	ev.clear()
 
 
+func _replay_events() -> void:
+	var n := replay_ev.size() / 5
+	while rp_i < n and replay_ev[rp_i * 5] <= sim.tick:
+		if replay_ev[rp_i * 5 + 1] == 0:
+			rp_mx = replay_ev[rp_i * 5 + 2]
+			rp_my = replay_ev[rp_i * 5 + 3]
+			rp_dash = replay_ev[rp_i * 5 + 4] == 1
+		else:
+			sim.choose(replay_ev[rp_i * 5 + 2])
+		rp_i += 1
+	if (
+		rp_i >= n
+		and sim.pending_levels == 0
+		and rp_i > 0
+		and sim.tick > replay_ev[(n - 1) * 5] + 600
+	):
+		sim.finished = true  # inputs exhausted (e.g. recording of an unfinished run)
+
+
 func _finish() -> void:
 	finished_shown = true
+	if replay_mode:
+		hud.show_replay_over(sim.score(), sim.won)
+		return
 	var rp: Dictionary = App.run_params
 	var result := {
 		"mode": rp["mode"],
@@ -442,6 +486,7 @@ func _finish() -> void:
 		"won": sim.won,
 		"hp_left": sim.hp_left(),
 		"hash": Recorder.hash_run(sim.seed_value, sim.mod_id, sim.map_id, rec.events),
+		"replay": Recorder.encode(rec.events),
 	}
 	if App.bot_mode:
 		hud.result = result
@@ -468,7 +513,12 @@ func debug_advance(ticks: int) -> void:
 			continue
 		var q := InputSource.quantize(input.get_move())
 		var dash := input.consume_dash()
-		rec.record_input(sim.tick, q.x, q.y, dash)
+		if replay_mode:
+			_replay_events()
+			q = Vector2i(rp_mx, rp_my)
+			dash = rp_dash
+		else:
+			rec.record_input(sim.tick, q.x, q.y, dash)
 		sim.step(q.x, q.y, dash)
 		_consume_events()
 	if sim.finished and not finished_shown:
@@ -656,6 +706,17 @@ func _notification(what: int) -> void:
 func _smoke() -> void:
 	for i in 40:
 		await get_tree().process_frame
+	if replay_mode:
+		# Second phase: the replay played through the real scene must reproduce the recorded run.
+		debug_advance(3000)
+		var ref := Replay.run(sim.seed_value, sim.mod_id, sim.map_id, replay_ev, sim.tick)
+		var ok: bool = sim.tick > 3000 and ref.state_hash() == sim.state_hash()
+		print("REPLAY_SMOKE_%s ticks=%d" % ["OK" if ok else "MISMATCH", sim.tick])
+		Sfx.shutdown()
+		for i in 15:
+			await get_tree().process_frame
+		get_tree().quit(0 if ok else 1)
+		return
 	debug_advance(3600)  # 60 seconds of simulated bot input
 	for i in 20:
 		await get_tree().process_frame
@@ -665,10 +726,7 @@ func _smoke() -> void:
 			% [sim.tick, sim.kills, sim.level, int(sim.hp), sim.ecount]
 		)
 	)
-	Sfx.shutdown()
-	for i in 5:
-		await get_tree().process_frame
-	get_tree().quit(0)
+	App.start_replay(sim.seed_value, sim.mod_id, sim.map_id, Recorder.encode(rec.events))
 
 
 ## `-- --perf=SECONDS --stress=N`: measures frame times in a real window and prints a summary.

@@ -31,6 +31,7 @@ func _ready() -> void:
 	for k in [
 		["left_handed", "Left-handed touch controls"],
 		["shake", "Screen shake"],
+		["haptics", "Vibration (mobile)"],
 		["colorblind", "Colour-blind safe palette"],
 		["touch_always", "Always show touch controls"]
 	]:

@@ -4,6 +4,7 @@ extends Node
 
 signal queue_changed
 signal daily_loaded(info: Dictionary)
+signal replay_loaded(data: Dictionary)
 signal boards_loaded(top: Array, around: Dictionary)
 const QUEUE_PATH := "user://score_queue.json"
 const DEVICE_PATH := "user://device.json"
@@ -128,6 +129,11 @@ func load_daily_screen() -> void:
 		boards_loaded.emit(top, around)
 
 
+func load_replay(date: String, rank: int) -> void:
+	var r := await _req(HTTPClient.METHOD_GET, "/api/v1/replay/?date=%s&rank=%d" % [date, rank])
+	replay_loaded.emit(r["data"] if r["ok"] and typeof(r["data"]) == TYPE_DICTIONARY else {})
+
+
 func queue_score(result: Dictionary) -> void:
 	(
 		queue
@@ -144,6 +150,7 @@ func queue_score(result: Dictionary) -> void:
 				"won": result["won"],
 				"hp_left": result["hp_left"],
 				"replay_hash": result["hash"],
+				"replay": result.get("replay", ""),
 			}
 		)
 	)

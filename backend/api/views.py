@@ -67,13 +67,16 @@ def submit_score(request):
     err = validation.check_plausibility(d)
     if err:
         return Response({"detail": err}, status=422)
+    err = validation.check_replay(d)
+    if err:
+        return Response({"detail": err}, status=422)
     obj, created = Score.objects.get_or_create(
         device=request.user, challenge=c,
         defaults=dict(score=d["score"], kills=d["kills"], ticks=d["ticks"], level=d["level"], won=d["won"],
-                      hp_left=d["hp_left"], replay_hash=d["replay_hash"]))
+                      hp_left=d["hp_left"], replay_hash=d["replay_hash"], replay=d["replay"]))
     improved = created
     if not created and d["score"] > obj.score:
-        for f in ("score", "kills", "ticks", "level", "won", "hp_left", "replay_hash"):
+        for f in ("score", "kills", "ticks", "level", "won", "hp_left", "replay_hash", "replay"):
             setattr(obj, f, d[f])
         obj.save()
         improved = True
@@ -134,6 +137,27 @@ def around_me(request):
     rows = list(_board(c).order_by("-score", "created_at")[start:rank + span])
     return Response({"date": date.isoformat(), "rank": rank,
                      "results": [_row(start + i + 1, s, request.user.id) for i, s in enumerate(rows)]})
+
+
+@api_view(["GET"])
+@authentication_classes([])
+@throttle_classes([ReadThrottle])
+def replay(request):
+    """The replay of the score at a given rank (default: #1) so anyone can watch how the top run was played."""
+    date = _date_param(request)
+    if date is None:
+        return Response({"detail": "Bad date."}, status=400)
+    try:
+        rank = max(1, min(100, int(request.query_params.get("rank", 1))))
+    except ValueError:
+        return Response({"detail": "Bad rank."}, status=400)
+    c = DailyChallenge.objects.filter(date=date).first()
+    rows = list(_board(c).order_by("-score", "created_at")[rank - 1:rank]) if c else []
+    if not rows or not rows[0].replay:
+        return Response({"detail": "No replay."}, status=404)
+    s = rows[0]
+    return Response({"date": date.isoformat(), "rank": rank, "handle": s.device.handle, "score": s.score,
+                     "seed": c.seed, "modifier": c.modifier, "map": c.map, "replay": s.replay})
 
 
 @api_view(["GET"])

@@ -160,3 +160,54 @@ func test_pool_caps_hold() -> void:
 	for i in 120:
 		s.step(0, 0, false)
 	check(s.ecount <= Sim.MAX_ENEMIES, "cap respected while running")
+
+
+func test_replay_encode_decode_roundtrip() -> void:
+	var s := Sim.new()
+	s.setup(77, "double_xp", 1)
+	var rec := Recorder.new()
+	Bot.play(s, rec, 4000)
+	var txt := Recorder.encode(rec.events)
+	check(txt.length() > 0, "encoded replay not empty")
+	var back := Recorder.decode(txt)
+	check_eq(back, rec.events, "decode(encode(x)) == x")
+	var r := Replay.run(77, "double_xp", 1, back, s.tick)
+	check_eq(r.state_hash(), s.state_hash(), "run replayed from the transport format matches")
+	check_eq(Recorder.encode(PackedInt32Array()), "", "empty events encode to empty string")
+	check_eq(Recorder.decode("").size(), 0, "empty string decodes to nothing")
+	check_eq(Recorder.decode("!!!not base64!!!").size(), 0, "garbage decodes to nothing, no crash")
+	check_eq(Recorder.decode("QUJD").size(), 0, "valid base64 but not gzip decodes to nothing")
+
+
+func test_every_modifier_and_map_runs_and_replays() -> void:
+	for mod in Defs.MOD_IDS:
+		for map_id in 2:
+			var s := Sim.new()
+			s.setup(4242, mod, map_id)
+			var rec := Recorder.new()
+			Bot.play(s, rec, 1800)
+			check(s.tick >= 1800 or s.finished, "%s/%d ran" % [mod, map_id])
+			var r := Replay.run(4242, mod, map_id, rec.events, s.tick)
+			check_eq(r.state_hash(), s.state_hash(), "%s/%d replay identical" % [mod, map_id])
+
+
+func test_fuzz_invariants_random_inputs() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	for round_i in 6:
+		var s := Sim.new()
+		s.setup(rng.randi() % 100000, Defs.MOD_IDS[round_i % Defs.MOD_IDS.size()], round_i % 2)
+		s.god = round_i % 2 == 0
+		for t in 2400:
+			if s.pending_levels > 0:
+				s.choose(rng.randi() % 3)
+				continue
+			s.step((rng.randi() % 9 - 4) * 25, (rng.randi() % 9 - 4) * 25, rng.randi() % 90 == 0)
+			if s.finished:
+				break
+			if t % 200 == 0:
+				check(s.hp <= s.max_hp + 0.001, "hp within max")
+				check(s.ecount >= 0 and s.ecount <= Sim.MAX_ENEMIES, "enemy count within cap")
+				check(is_finite(s.pos.x) and is_finite(s.pos.y), "player position finite")
+				check(s.pos.length() <= s.arena_r + 1.0, "player inside arena")
+				check(s.score() >= 0, "score non-negative")

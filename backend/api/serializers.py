@@ -14,3 +14,4 @@ class ScoreSubmitSerializer(serializers.Serializer):
     hp_left = serializers.IntegerField(min_value=0, max_value=100_000)
     replay_hash = serializers.CharField(max_length=64)
     tag = serializers.CharField(max_length=64)
+    replay = serializers.CharField(max_length=200_000, allow_blank=True)

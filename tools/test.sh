@@ -12,8 +12,8 @@ if [ $code -ne 0 ] || echo "$out" | grep -qE "SCRIPT ERROR|^ERROR"; then echo "u
 
 echo "== smoke test (boot -> menu -> settings -> daily -> 60s bot run) =="
 out=$("$GODOT" --headless --path . -- --smoke 2>&1); code=$?
-echo "$out" | grep -E "SMOKE_OK|ERROR|WARNING" || true
-if [ $code -ne 0 ] || ! echo "$out" | grep -q SMOKE_OK || echo "$out" | grep -qE "SCRIPT ERROR|^ERROR"; then
+echo "$out" | grep -E "SMOKE_OK|REPLAY_SMOKE|ERROR|WARNING" || true
+if [ $code -ne 0 ] || ! echo "$out" | grep -q REPLAY_SMOKE_OK || echo "$out" | grep -qE "SCRIPT ERROR|^ERROR"; then
   echo "$out" | tail -30; echo "smoke test FAILED"; exit 1
 fi
 echo "ALL GODOT TESTS PASSED"

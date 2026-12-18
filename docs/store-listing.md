@@ -12,6 +12,7 @@ Dune Runners is a fast top-down arcade roguelite built for short sessions. Every
 - One thumb to move, one button to dash. Built for phones, playable with keyboard or gamepad.
 - Daily Challenge: everyone gets the same seed and a new modifier each day (Fast Enemies, Double XP, Swarm, Glass Cannon, Armored Horde) - same enemies, same upgrade offers, fair leaderboard.
 - 4 weapons, 10 upgrades, 2 maps, hand-crafted silhouette art, and a synthesized soundtrack.
+- Watch your last run, or the day's #1 replay, in-game. Daily streaks and one-tap result sharing.
 - Works offline. Scores are queued and uploaded when you reconnect.
 - Accessibility: colour-blind safe palette, screen-shake toggle, left-handed controls, volume sliders.
 - No ads. No account. Anonymous leaderboard only.

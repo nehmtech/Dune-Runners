@@ -44,6 +44,14 @@ func _ready() -> void:
 	)
 	_map_text(map_btn)
 	box.add_child(map_btn)
+	if App.has_last_replay():
+		var watch := UI.button("Watch last run")
+		watch.pressed.connect(
+			func() -> void:
+				var lr: Dictionary = App.profile["last_run"]
+				App.start_replay(int(lr["seed"]), str(lr["mod"]), int(lr["map"]), str(lr["replay"]))
+		)
+		box.add_child(watch)
 	var settings := UI.button("Settings")
 	settings.pressed.connect(func() -> void: App.change_scene("res://scenes/settings.tscn"))
 	box.add_child(settings)

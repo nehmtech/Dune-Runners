@@ -240,6 +240,17 @@ func show_game_over(r: Dictionary, new_best: bool) -> void:
 		box.add_child(_over_status)
 		_update_status()
 		Net.queue_changed.connect(_update_status)
+	if r["mode"] == "daily" and int(App.profile["streak"]) > 0:
+		box.add_child(
+			UI.label("Daily streak: %d" % int(App.profile["streak"]), 24, App.palette()["accent"])
+		)
+	var share := UI.button("Copy result")
+	share.pressed.connect(
+		func() -> void:
+			DisplayServer.clipboard_set(_share_text(r))
+			share.text = "Copied!"
+	)
+	box.add_child(share)
 	var again := UI.button("Run again")
 	again.pressed.connect(_again)
 	box.add_child(again)
@@ -250,6 +261,22 @@ func show_game_over(r: Dictionary, new_best: bool) -> void:
 	again.grab_focus()
 
 
+func show_replay_over(score_value: int, won: bool) -> void:
+	_over = _modal("REPLAY ENDED")
+	var box: VBoxContainer = _over.get_meta("box")
+	box.add_child(
+		UI.label(
+			"Final score  %d%s" % [score_value, "  (won)" if won else ""],
+			34,
+			App.palette()["ui_text"]
+		)
+	)
+	var back := UI.button("Back")
+	back.pressed.connect(func() -> void: App.change_scene("res://scenes/menu.tscn"))
+	box.add_child(back)
+	back.grab_focus()
+
+
 func _update_status() -> void:
 	if _over_status == null:
 		return
@@ -257,6 +284,18 @@ func _update_status() -> void:
 		"Daily score submitted"
 		if Net.queue.is_empty()
 		else ("Saved - will upload when online" if not Net.online else "Uploading...")
+	)
+
+
+func _share_text(r: Dictionary) -> String:
+	var kind := "Free run"
+	if r["mode"] == "daily":
+		kind = "Daily %s" % r["date"]
+	var t := _fmt_time(int(r["ticks"]))
+	var won_txt := " (boss defeated!)" if r["won"] else ""
+	return (
+		"Dune Runners %s: %d pts, %d kills, Lv%d, %s%s #DuneRunners"
+		% [kind, r["score"], r["kills"], r["level"], t, won_txt]
 	)
 
 

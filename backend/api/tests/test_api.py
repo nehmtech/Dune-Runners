@@ -1,4 +1,8 @@
+import base64
 import datetime
+import gzip
+import hashlib
+import struct
 
 import pytest
 from django.core.cache import cache
@@ -29,9 +33,17 @@ def auth(client, dev):
     client.credentials(HTTP_AUTHORIZATION=f"Device {dev['token']}")
 
 
+def make_replay(ch, events=((0, 0, 100, 0, 0), (120, 0, 0, -50, 1), (600, 1, 2, 0, 0))):
+    """Builds (replay_b64, replay_hash) exactly like the Godot client's Recorder.encode / hash_run."""
+    raw = b"".join(struct.pack("<5i", *e) for e in events)
+    h = hashlib.sha256(f"{ch['seed']}|{ch['modifier']}|{ch['map']}|".encode() + raw).hexdigest()
+    return base64.b64encode(gzip.compress(raw)).decode(), h
+
+
 def payload(dev, ch, **over):
+    rep, rh = make_replay(ch)
     d = {"date": ch["date"], "seed": ch["seed"], "modifier": ch["modifier"], "map": ch["map"],
-         "kills": 100, "ticks": 6000, "level": 8, "won": False, "hp_left": 0, "replay_hash": "a" * 64}
+         "kills": 100, "ticks": 6000, "level": 8, "won": False, "hp_left": 0, "replay_hash": rh, "replay": rep}
     d.update(over)
     d["score"] = over.get("score", validation.expected_score(d["kills"], d["ticks"], d["level"], d["won"], d["hp_left"]))
     d["tag"] = over.get("tag", validation.integrity_tag(dev["device_id"], d["date"], d["seed"], d["score"],
@@ -217,3 +229,69 @@ def test_score_formula_matches_client_constants():
     # Mirrors Defs.score_formula in game/scripts/sim/defs.gd (also covered by a Godot test).
     assert validation.expected_score(10, 600, 3, False, 0) == 270
     assert validation.expected_score(10, 18000, 3, True, 50) == 3100
+
+
+def _submit(client, dev, ch, **over):
+    auth(client, dev)
+    return client.post("/api/v1/scores/", payload(dev, ch, **over), format="json")
+
+
+@pytest.mark.django_db
+def test_replay_stored_and_served(client):
+    dev = make_device(client)
+    ch = client.get("/api/v1/daily/").json()
+    assert _submit(client, dev, ch).status_code == 201
+    r = client.get(f"/api/v1/replay/?date={ch['date']}&rank=1")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["seed"] == ch["seed"] and j["modifier"] == ch["modifier"] and j["score"] > 0
+    assert j["replay"] == make_replay(ch)[0]
+
+
+@pytest.mark.django_db
+def test_replay_404_when_missing_or_bad_params(client):
+    ch = client.get("/api/v1/daily/").json()
+    assert client.get(f"/api/v1/replay/?date={ch['date']}&rank=1").status_code == 404
+    assert client.get("/api/v1/replay/?date=nope").status_code == 400
+    assert client.get("/api/v1/replay/?rank=abc").status_code == 400
+
+
+@pytest.mark.django_db
+def test_replay_not_matching_hash_rejected(client):
+    dev = make_device(client)
+    ch = client.get("/api/v1/daily/").json()
+    other, _ = make_replay(ch, events=((0, 0, 25, 25, 0),))
+    assert _submit(client, dev, ch, replay=other).status_code == 422
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad", ["!!!notbase64!!!", base64.b64encode(b"not gzip").decode(),
+                                 base64.b64encode(gzip.compress(b"123")).decode()])
+def test_malformed_replay_rejected(client, bad):
+    dev = make_device(client)
+    ch = client.get("/api/v1/daily/").json()
+    assert _submit(client, dev, ch, replay=bad).status_code == 422
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("events", [
+    ((100, 0, 0, 0, 0), (50, 0, 0, 0, 0)),      # ticks go backwards
+    ((0, 7, 0, 0, 0),),                          # unknown event kind
+    ((0, 0, 999, 0, 0),),                        # input out of range
+    ((7000, 0, 0, 0, 0),),                       # event after the run ended (ticks=6000)
+])
+def test_invalid_replay_structure_rejected(client, events):
+    dev = make_device(client)
+    ch = client.get("/api/v1/daily/").json()
+    rep, rh = make_replay(ch, events)
+    assert _submit(client, dev, ch, replay=rep, replay_hash=rh).status_code == 422
+
+
+@pytest.mark.django_db
+def test_replay_updates_with_better_score(client):
+    dev = make_device(client)
+    ch = client.get("/api/v1/daily/").json()
+    assert _submit(client, dev, ch).status_code == 201
+    rep, rh = make_replay(ch, events=((0, 0, 25, 0, 0),))
+    assert _submit(client, dev, ch, kills=200, replay=rep, replay_hash=rh).status_code == 200
+    assert client.get(f"/api/v1/replay/?date={ch['date']}&rank=1").json()["replay"] == rep

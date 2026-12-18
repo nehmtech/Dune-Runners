@@ -40,6 +40,7 @@ func _play_to_death(seed_value: int, mod: String, map: int) -> Dictionary:
 		"won": s.won,
 		"hp_left": s.hp_left(),
 		"hash": Recorder.hash_run(seed_value, mod, map, rec.events),
+		"replay": Recorder.encode(rec.events),
 	}
 
 
@@ -79,6 +80,18 @@ func _run() -> void:
 	_check(
 		around.get("rank", null) != null, "around-me returns a rank: %s" % str(around.get("rank"))
 	)
+
+	# Replay served by the server must decode and re-simulate to exactly the submitted score.
+	net.load_replay(str(info["date"]), 1)
+	var data: Dictionary = await net.replay_loaded
+	_check(data.has("replay") and str(data["replay"]) != "", "replay endpoint returns a replay")
+	if data.has("replay"):
+		var ev := Recorder.decode(str(data["replay"]))
+		var rs := Replay.run(int(data["seed"]), str(data["modifier"]), int(data["map"]), ev)
+		_check(
+			rs.score() == res["score"],
+			"server replay re-simulates to the same score (%d)" % rs.score()
+		)
 
 	# Offline queue: unreachable server keeps the score queued, then it syncs when reachable again.
 	var good: String = app.api_base

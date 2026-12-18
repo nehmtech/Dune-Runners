@@ -12,6 +12,7 @@ var settings := {
 	"sfx": 0.8,
 	"left_handed": false,
 	"shake": true,
+	"haptics": true,
 	"colorblind": false,
 	"touch_always": false,
 }
@@ -23,6 +24,9 @@ var profile := {
 	"best_level": 0,
 	"tutorial_done": false,
 	"wins": 0,
+	"streak": 0,
+	"streak_date": "",
+	"last_run": {},
 }
 ## Parameters handed to the run scene.
 var run_params := {"mode": "free", "seed": 1, "mod": "none", "map": 0, "date": ""}
@@ -173,6 +177,18 @@ func record_run(result: Dictionary) -> Dictionary:
 	profile["best_level"] = maxi(int(profile["best_level"]), int(result["level"]))
 	if result["won"]:
 		profile["wins"] = int(profile["wins"]) + 1
+	profile["last_run"] = {
+		"seed": result["seed"],
+		"mod": result["mod"],
+		"map": result["map"],
+		"mode": result["mode"],
+		"date": result["date"],
+		"score": result["score"],
+		"replay": result.get("replay", ""),
+	}
+	var streak_up := false
+	if result["mode"] == "daily" and str(result["date"]) != "":
+		streak_up = _update_streak(str(result["date"]))
 	var table: Dictionary = profile["best_daily"] if result["mode"] == "daily" else profile["best"]
 	var key: String = str(result["date"]) if result["mode"] == "daily" else str(result["map"])
 	var prev := int(table.get(key, 0))
@@ -180,7 +196,43 @@ func record_run(result: Dictionary) -> Dictionary:
 	if nb:
 		table[key] = int(result["score"])
 	save()
-	return {"new_best": nb, "prev": prev}
+	return {"new_best": nb, "prev": prev, "streak": int(profile["streak"]), "streak_up": streak_up}
+
+
+func _update_streak(date: String) -> bool:
+	var last := str(profile["streak_date"])
+	if date == last:
+		return false
+	var d: float = Time.get_unix_time_from_datetime_string(date)
+	var l: float = Time.get_unix_time_from_datetime_string(last) if last != "" else -1.0
+	if l >= 0.0 and absf(d - l - 86400.0) < 1.0:
+		profile["streak"] = int(profile["streak"]) + 1
+	else:
+		profile["streak"] = 1
+	profile["streak_date"] = date
+	return true
+
+
+func has_last_replay() -> bool:
+	var lr: Dictionary = profile["last_run"]
+	return lr.has("replay") and str(lr["replay"]) != ""
+
+
+func start_replay(seed_value: int, mod: String, map: int, replay_b64: String) -> void:
+	run_params = {
+		"mode": "replay",
+		"seed": seed_value,
+		"mod": mod,
+		"map": map,
+		"date": "",
+		"replay": replay_b64
+	}
+	change_scene("res://scenes/run.tscn")
+
+
+func vibrate(ms: int) -> void:
+	if settings["haptics"] and (OS.has_feature("mobile")):
+		Input.vibrate_handheld(ms)
 
 
 # ------------------------------------------------------------------ layout

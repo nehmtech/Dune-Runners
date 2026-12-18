@@ -52,6 +52,7 @@ class Score(models.Model):
     won = models.BooleanField(default=False)
     hp_left = models.PositiveIntegerField(default=0)
     replay_hash = models.CharField(max_length=64)
+    replay = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

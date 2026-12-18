@@ -43,14 +43,16 @@ Keyboard WASD/arrows + Space (dash) + Esc (pause); gamepad left stick + A; touch
 - **Juice**: hit-stop, toggleable screen shake, particles, damage numbers, squash/stretch, pause menu, scene fades, procedural audio baked to WAV, 30-second contextual tutorial.
 - **Accessibility**: colour-blind safe palette, shake toggle, left-handed controls, volume sliders.
 - **Offline-first**: daily challenge cached; scores queued in `user://` and uploaded when possible.
+- **Replays**: every run is recorded as RLE inputs (a few KB gzipped). "Watch last run" replays it in the real game scene; the server stores the best replay per device (structure-checked against the replay hash) and "Watch #1 replay" plays the day's top run. A scene-level smoke test proves a replay reproduces the recorded run.
+- **Retention/sharing**: daily streak counter, "Copy result" share text, optional mobile vibration (Settings), installable PWA web export.
 - **Backend**: anonymous device tokens, daily seed, validated score submission, top-N and around-me boards, rate limiting, admin bans (`docs/backend.md`).
 
 ## Measured results
 | Item | Result | How / where |
 |---|---|---|
-| Unit tests | 14 test functions, 2039 checks pass | `tools/test.sh` |
+| Unit tests | 17 test functions, 2430 checks pass (incl. replay round-trip, all 6 modifiers x 2 maps, fuzz invariants) + smoke test that replays a run through the real scene | `tools/test.sh` |
 | Smoke test | boot -> menu -> settings -> daily (offline) -> 3600-tick bot run: no script errors | `tools/test.sh` |
-| Backend tests | 23 pytest cases pass (SQLite) | `cd backend && python -m pytest` |
+| Backend tests | 34 pytest cases pass (SQLite) | `cd backend && python -m pytest` |
 | Client<->server e2e | register, daily, submit, boards, offline queue + sync pass against a local server | `tools/e2e.sh` |
 | Sim, 500 enemies (headless) | 116 ms/tick naive -> 5.3 ms/tick optimized (noisy machine) | `docs/optimization-log.md` |
 | Render, 500 enemies, Intel UHD 620 | 13.8 -> 39 fps (early, quiet machine); ~22 fps late-session under load | `docs/optimization-log.md` |
@@ -70,10 +72,11 @@ The load times are an emulated profile in desktop Edge, **not** real mobile brow
 
 ## Known limitations
 - **CI has never run.** The GitHub Actions jobs are written but GitHub refuses to start them: *"The job was not started because your account is locked due to a billing issue."* Fix the billing/spending-limit issue on the GitHub account, then re-run the workflow; expect to debug the Linux-only steps (Godot install, Android SDK, Postgres) since only the local Windows equivalents were run. Lint, unit/smoke tests, Web/Android export and the backend tests were all run locally.
+- **Web export re-test**: after enabling the PWA option the web build exported fine (sizes in the table above) but the Edge-based load measurement could not be re-run (Edge would not launch under puppeteer on the final day); the load numbers are from the build before PWA files were added.
 - **Not tested on a physical phone**, nor on real mobile browsers or iOS. The Android result is from an emulator with software rendering, so no phone FPS is claimed.
 - 60 fps with 500+ enemies is **not** achieved on the test iGPU (about 22-39 fps at 500; ~80-100 fps at 250). Typical runs peak near 400 enemies.
 - Server **cannot verify** runs by re-simulation; a modified client can submit a plausible fake score (see `docs/backend.md`). The integrity key ships in the game.
-- Determinism is verified on one platform/binary; cross-platform float behaviour (sin/cos, wasm vs ARM) is **not** verified, which matters before adding server-side replay verification.
+- Determinism is verified on one platform/binary; cross-platform float behaviour (sin/cos, wasm vs ARM) is **not** verified, which matters for server-side re-simulation: the server only structure-checks replays today, and replay playback on a different platform than the recorder could drift.
 - Game balance is only checked with a bot; no human playtesting. Upgrade/enemy tuning is first-pass.
 - Sim updates at a fixed 60 Hz without render interpolation (looks slightly steppy on 120 Hz screens).
 - Web audio starts after the first user input (browser policy).
